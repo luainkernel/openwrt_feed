@@ -84,8 +84,9 @@ LUA_API:= lua/lua.h lua/lauxlib.h lua/lualib.h
 # lunatic is luac built from the same lua/ sources and _KERNEL configuration
 # as lunatik.ko, so its chunks match the kernel's integer-only number format;
 # the distribution luac's are rejected. Same source list as lunatik's Makefile.
-# Its -I flags go before TARGET_CPPFLAGS: luac.c includes "lua.h" by name,
-# and a Lua 5.1 package in staging_dir installs a lua.h under usr/include.
+# Its -I flags go before TARGET_CPPFLAGS and HOST_CFLAGS: luac.c includes "lua.h"
+# by name, and a Lua 5.1 package in staging_dir installs a lua.h under usr/include,
+# as its host build does under hostpkg/include.
 LUNATIC_CORE:= lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject \
 	lopcodes lparser lstate lstring ltable ltm lundump lvm lzio lauxlib
 LUNATIC_SRCS:= luac/luac.c $(addprefix lua/,$(addsuffix .c,$(LUNATIC_CORE)))
@@ -119,6 +120,16 @@ define Build/Compile
 	$(KERNEL_CROSS)strip --strip-debug --strip-unneeded $(PKG_BUILD_DIR)/lib/luadarken.ko
 	cd $(PKG_BUILD_DIR) && $(TARGET_CC) $(LUNATIC_CFLAGS) \
 		$(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(TARGET_LDFLAGS) -o bin/lunatic $(LUNATIC_SRCS)
+	cd $(PKG_BUILD_DIR) && $(HOSTCC) $(LUNATIC_CFLAGS) \
+		$(HOST_CFLAGS) $(HOST_LDFLAGS) -o bin/lunatic.host $(LUNATIC_SRCS)
+endef
+
+# lunatic for the build machine, at $(STAGING_DIR)/host/bin, which is on the PATH
+# of every package's build: a package that names lunatik in PKG_BUILD_DEPENDS
+# compiles its scripts with it into chunks the modules built beside it load.
+define Build/InstallDev
+	$(INSTALL_DIR) $(2)/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/bin/lunatic.host $(2)/bin/lunatic
 endef
 
 
