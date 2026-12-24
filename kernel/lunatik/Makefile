@@ -47,7 +47,7 @@ KLIBC_USR := klibc/usr
 # AFTER all modules it depends on (e.g. task before thread, data before skb
 # before netfilter).
 LUNATIK_ENABLED_SUBS := linux notifier socket netlink task thread data set fifo skb \
-	netfilter completion crypto byteorder darken fsnotify
+	netfilter completion crypto byteorder darken bpf fsnotify
 
 # Full set of optional sub-kmods known to the feed. LUNATIK_XDP, LUNATIK_TC and
 # LUNATIK_SCX off — eBPF toolchain out of scope. HID off — depends on kmod-hid
@@ -55,7 +55,8 @@ LUNATIK_ENABLED_SUBS := linux notifier socket netlink task thread data set fifo 
 # set in OpenWrt's generic kernel config. bpf, probe and syscall resolve a
 # symbol with lunatik_lookup at init, which needs CONFIG_KPROBES (and
 # CONFIG_KALLSYMS_ALL for a data symbol such as bpf_map_iops); the generic
-# config unsets both, so they load on no OpenWrt kernel by default.
+# config unsets both. kmod-lunatik-bpf sets them in its KCONFIG;
+# kmod-lunatik-probe and kmod-lunatik-syscall do not, so they stay off.
 LUNATIK_SUBS := bpf byteorder completion cpu crypto darken data fifo fsnotify \
 	linux netfilter netlink notifier probe set signal skb socket syscall task \
 	thread
@@ -428,17 +429,22 @@ endef
 $(eval $(call KernelPackage,lunatik-netlink))
 
 
+# Only a package's KCONFIG can set KALLSYMS_ALL: OpenWrt's kernel build
+# (include/kernel-defaults.mk) unsets it after it copies the CONFIG_KERNEL_*
+# options, and merges each KCONFIG last.
 define KernelPackage/lunatik-bpf
   SUBMENU:=Lunatik
   TITLE:=Lunatik BPF map bindings
   DEPENDS:=+kmod-lunatik
+  KCONFIG:=CONFIG_KPROBES=y \
+	CONFIG_KALLSYMS_ALL=y
   FILES:=$(PKG_BUILD_DIR)/lib/luabpf.ko
   AUTOLOAD:=$(call AutoLoad,31,luabpf)
 endef
 define KernelPackage/lunatik-bpf/description
-  Access to pinned eBPF maps — requires CONFIG_BPF_SYSCALL, CONFIG_KPROBES
-  and CONFIG_KALLSYMS_ALL in the target kernel; the last two are unset in
-  OpenWrt's generic config, so the module fails to load without them.
+  Access to pinned eBPF maps. The module loads on a kernel with
+  CONFIG_BPF_SYSCALL, which OpenWrt's generic config sets, CONFIG_KPROBES and
+  CONFIG_KALLSYMS_ALL, which selecting this package sets.
 endef
 define KernelPackage/lunatik-bpf/install
 	$(INSTALL_DIR) $(1)$(SCRIPTS_INSTALL_PATH)/bpf
